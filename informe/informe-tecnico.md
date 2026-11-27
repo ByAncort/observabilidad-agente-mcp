@@ -41,19 +41,36 @@ Se instrumentó el ERP y se construyó un harness que lo mide desde afuera, como
 | Uso de recursos | Memoria, procesador, hilos y conexiones a la base | `/actuator/prometheus` muestreado durante la corrida |
 | Costo de contexto | Caracteres de cada respuesta | `mcp_tool_result_chars` |
 
-Variabilidad de datos: el banco tiene `[cifra: cantidad]` escenarios en cuatro familias —normales,
-bordes, inválidos y control de acceso— con filtros, rangos, acentos, páginas al límite, resultados
+Variabilidad de datos: el banco tiene 36 escenarios en cuatro familias —normales (14), bordes (9),
+inválidos (8) y control de acceso (5)— con filtros, rangos, acentos, páginas al límite, resultados
 vacíos y argumentos que el agente debe rechazar.
 
-**Resultados de la corrida `[cifra: id de corrida]`** (`[cifra: llamadas]` llamadas,
-`[cifra: escenarios]` escenarios × `[cifra: repeticiones]` repeticiones):
+**Resultados de la corrida `20261127T062040Z`** (180 llamadas, 36 escenarios × 5 repeticiones,
+orden mezclado, token de solo lectura, 200 s):
 
-- Precisión global: `[cifra]` — por familia: normales `[cifra]`, bordes `[cifra]`, inválidos
-  `[cifra]`, acceso `[cifra]`
-- Consistencia: `[cifra]` · escenarios inestables: `[cifra]`
-- Tasa de error: `[cifra]` · denegaciones inesperadas: `[cifra]`
-- Latencia: p50 `[cifra]` ms · p95 `[cifra]` ms · p99 `[cifra]` ms
-- Recursos: heap máximo `[cifra]` MB de `[cifra]` MB · CPU máximo `[cifra]`
+- Precisión global: **97,2%** — normales 100%, bordes 100%, inválidos 100%, acceso 100%; la única
+  falla es un escenario que depende de configuración del ERP (ver abajo)
+- Consistencia: **100%** · escenarios inestables: 0 (sobre 35 medibles; `economic_indicators` queda
+  fuera por volátil)
+- Tasa de error: **2,78%** (5 fallas, 0 sin respuesta, 0 denegaciones inesperadas)
+- Latencia extremo a extremo: p50 **16,2 ms** · p95 **39,5 ms** · p99 **53,3 ms** · máximo 60,6 ms
+- Recursos: heap máximo **270 MB** de 8020 MB · CPU del proceso máximo **3,1%** · conexiones
+  activas máximo 1
+
+Las cinco fallas son el mismo escenario repetido (`f29_mes_sin_movimiento`): pedir el Formulario 29
+de un período sin movimiento no devuelve ceros, devuelve un error pidiendo configurar el régimen
+tributario de la organización. Trazas `e3e1090d`, `4463fb09` y las otras tres en
+`datos/metricas/20261127T062040Z.md`.
+
+Herramientas más caras de la corrida:
+
+| Herramienta | Llamadas | p50 ms | p95 ms | Chars promedio |
+|---|---|---|---|---|
+| cash_forecast | 10 | 45,4 | 60,5 | 2.358 |
+| sales_invoices_search | 35 | 24,9 | 39,1 | 896 |
+| dashboard_summary | 5 | 26,2 | 35,0 | 2.130 |
+| products_search | 30 | 16,4 | 25,0 | 1.766 |
+| warehouses_list | 5 | 12,8 | 15,6 | 25 |
 
 `[captura: pestaña Resumen del tablero]`
 
@@ -65,15 +82,17 @@ tasa de error si no se separara. (Es la pregunta más probable de la defensa.)
 El servidor genera un `traceId` por llamada y lo escribe en tres lugares —bitácora, telemetría JSON
 y el `_meta` de la respuesta—, así que una llamada se sigue de punta a punta: lo que esperó el
 cliente, lo que tardó el servidor y qué pasaba con la memoria en ese momento. En la corrida se
-cruzaron `[cifra]` de `[cifra]` llamadas.
+cruzaron **155 de 180** llamadas.
 
 Señales detectadas (`obsagente analizar`):
 
 | # | Señal | Evidencia | Dónde apunta |
 |---|---|---|---|
-| 1 | `[titulo]` | `[cifras]` | `[componente]` |
-| 2 | | | |
-| 3 | | | |
+| 1 | 25 de 180 llamadas (13,9%) no dejan rastro: ni traza, ni bitácora, ni métrica | Escenarios `argumento_desconocido`, `enum_fuera_de_dominio`, `falta_argumento_obligatorio`, `mes_invalido`, `tamano_fuera_de_rango` | El SDK valida contra el JSON Schema **antes** de `McpToolExecutor`, que es donde nace la traza |
+| 2 | `cash_forecast` es la más lenta del conjunto | p95 50,6 ms contra 24,6 ms del resto | Consultas de esa herramienta: sentencias por llamada y relaciones cargadas de más |
+| 3 | 40 rechazos y denegaciones **esperados**, descontados de la tasa de error | 40 sobre 155 llamadas registradas | Familias `invalidos` y `acceso`: el agente rechazando lo que debe |
+| 4 | 5 fallas con el mismo motivo | `f29_proposal`, trazas `e3e1090d`, `4463fb09`, … | Régimen tributario sin configurar en la organización |
+| 5 | La memoria no es el límite | 270 MB de 8020 MB (3%), conexiones en espera 0 | Pool de Hikari holgado para esta carga |
 
 `[captura: pestaña Recursos y errores, con las señales desplegadas]`
 
@@ -95,15 +114,23 @@ ninguna decisión es decoración.
 
 ## 5. Escalabilidad y sostenibilidad (IE7)
 
-Rampa de concurrencia `[cifra: escalones]` × `[cifra: segundos]` s:
+Rampa de concurrencia 1 → 8 en paralelo, 15 s por escalón:
 
-| En paralelo | Llamadas | OK/s | p95 ms | Limitadas |
-|---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 4 | | | | |
-| 8 | | | | |
-| 16 | | | | |
+| En paralelo | Llamadas | OK | OK/s | p95 ms | Limitadas |
+|---|---|---|---|---|---|
+| 1 | 1.550 | 60 | 4,0 | 16,1 | 1.490 |
+| 2 | 3.487 | 0 | 0,0 | 10,0 | 3.487 |
+| 4 | 7.431 | 0 | 0,0 | 11,3 | 7.431 |
+| 8 | 8.474 | 60 | 4,0 | 21,8 | 8.414 |
+
+Durante la rampa: CPU del proceso máximo 33,8%, heap máximo 267 MB, conexiones activas máximo 7,
+conexiones en espera 0. Es decir: 20.942 llamadas en 60 s, de las cuales 120 se ejecutaron y el
+resto rebotó contra el límite de 60 por minuto por conexión, sin que la base de datos llegara a
+tener a nadie esperando.
+
+**Esta tabla no mide la capacidad del agente, mide la del limitador.** Medir capacidad real exige
+varias conexiones (varios tokens) o subir el límite en un ambiente de prueba; queda anotado como
+limitación del método.
 
 _Escribe el equipo:_ dónde está el límite y cuál es (regla del agente, pool de conexiones, memoria o
 procesador); qué pasaría al agregar una segunda instancia; qué se cambiaría primero y por qué, con
