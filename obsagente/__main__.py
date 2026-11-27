@@ -130,13 +130,14 @@ def cmd_metricas(cfg: Config, args) -> int:
     filas = runner.leer_corrida(corrida)
     m = metricas_mod.calcular(filas, recursos)
     resumen = metricas_mod.resumen_markdown(m, corrida.stem)
-    print(resumen)
-    if any(f.get("sintetico") for f in filas):
-        print("AVISO: estos números salen de datos sintéticos (obsagente demo).\n")
+    # Primero a disco y después a pantalla: medir cuesta una corrida entera, imprimir no cuesta nada.
     destino = cfg.dir_datos("metricas")
     (destino / f"{corrida.stem}.json").write_text(json.dumps(m, indent=2, ensure_ascii=False,
                                                              default=str), encoding="utf-8")
     (destino / f"{corrida.stem}.md").write_text(resumen, encoding="utf-8")
+    print(resumen)
+    if any(f.get("sintetico") for f in filas):
+        print("AVISO: estos números salen de datos sintéticos (obsagente demo).\n")
     print(f"Guardado en {destino / (corrida.stem + '.json')} y .md")
     return 0
 
@@ -157,9 +158,9 @@ def cmd_analizar(cfg: Config, args) -> int:
 
     analisis = analisis_logs.analizar(filas, servidor, muestras, escalones)
     texto = analisis_logs.resumen_markdown(analisis)
-    print(texto)
     destino = cfg.dir_datos("metricas") / f"{corrida.stem}-analisis.md"
     destino.write_text(texto, encoding="utf-8")
+    print(texto)
     print(f"Guardado en {destino}")
     return 0
 
@@ -259,6 +260,13 @@ def construir_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # La consola de Windows usa cp1252: un mensaje del ERP con una flecha o una comilla tipográfica
+    # la haría fallar con UnicodeEncodeError en medio de un informe ya calculado.
+    for flujo in (sys.stdout, sys.stderr):
+        try:
+            flujo.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, OSError):
+            pass
     args = construir_parser().parse_args(argv)
     cfg = Config.cargar()
     try:

@@ -73,9 +73,29 @@ def metadata(cfg: Config) -> dict:
     return r.json()
 
 
-def registrar(cfg: Config, meta: dict) -> str:
-    endpoint = meta.get("registration_endpoint") or f"{cfg.erp_url}/api/oauth/register"
-    r = httpx.post(endpoint, json={
+def recurso_declarado(cfg: Config) -> str:
+    """
+    El identificador del recurso que el ERP espera en `resource` (RFC 8707/9728).
+
+    No tiene por qué coincidir con la URL por la que se lo alcanza: el ERP lo arma con
+    `MCP_PUBLIC_URL`, que en desarrollo puede apuntar a otro puerto o a un túnel. Si se mandara la
+    URL por la que efectivamente se llega, la autorización se rechazaría por audiencia equivocada.
+    Las direcciones a las que se conecta el harness salen siempre del .env; de la metadata sale
+    solo este identificador.
+    """
+    try:
+        r = httpx.get(f"{cfg.erp_url}/.well-known/oauth-protected-resource/api/mcp", timeout=15)
+        if r.status_code == 200:
+            declarado = r.json().get("resource")
+            if declarado:
+                return declarado.rstrip("/")
+    except httpx.HTTPError:
+        pass
+    return cfg.recurso
+
+
+def registrar(cfg: Config) -> str:
+    r = httpx.post(f"{cfg.erp_url}/api/oauth/register", json={
         "client_name": NOMBRE_CLIENTE,
         "redirect_uris": [REDIRECT_URI],
         "grant_types": ["authorization_code", "refresh_token"],
@@ -118,8 +138,9 @@ class _Captura(http.server.BaseHTTPRequestHandler):
 
 def autorizar(cfg: Config, escritura: bool = False) -> Tokens:
     """Flujo completo. Pide intervención del usuario una vez: aprobar en el navegador."""
-    meta = metadata(cfg)
-    client_id = leer_secretos().get("client_id") or registrar(cfg, meta)
+    metadata(cfg)  # falla temprano y con un mensaje claro si el MCP está apagado
+    recurso = recurso_declarado(cfg)
+    client_id = leer_secretos().get("client_id") or registrar(cfg)
     verificador, reto = _pkce()
     estado = secrets.token_urlsafe(16)
     scope = "erp.read erp.write" if escritura else "erp.read"
@@ -132,16 +153,18 @@ def autorizar(cfg: Config, escritura: bool = False) -> Tokens:
         "state": estado,
         "code_challenge": reto,
         "code_challenge_method": "S256",
-        "resource": cfg.recurso,
+        "resource": recurso,
     }
-    autorizacion = meta.get("authorization_endpoint") or f"{cfg.erp_frontend_url}/oauth/authorize"
-    url = f"{autorizacion}?{urllib.parse.urlencode(params)}"
+    # La pantalla de consentimiento vive en el frontend, no en el backend.
+    url = f"{cfg.erp_frontend_url}/oauth/authorize?{urllib.parse.urlencode(params)}"
 
     servidor = http.server.HTTPServer(("127.0.0.1", PUERTO), _Captura)
     hilo = threading.Thread(target=servidor.handle_request, daemon=True)
     hilo.start()
-    print("Abrí esta dirección, iniciá sesión en el ERP y aprobá la conexión:\n")
-    print(f"  {url}\n")
+    # flush: si la salida no va a una terminal, Python la deja en el buffer y la direccion
+    # no se veria hasta que el proceso termine, justo cuando ya no sirve.
+    print("Abrí esta dirección, iniciá sesión en el ERP y aprobá la conexión:\n", flush=True)
+    print(f"  {url}\n", flush=True)
     webbrowser.open(url)
     hilo.join(timeout=300)
     servidor.server_close()
@@ -156,20 +179,19 @@ def autorizar(cfg: Config, escritura: bool = False) -> Tokens:
         # Sin esta comprobación, otro sitio podría inyectar su propio código en esta sesión.
         raise ErrorAuth("El state no coincide: se descarta la respuesta")
 
-    tokens = canjear(cfg, meta, client_id, respuesta["code"], verificador)
+    tokens = canjear(cfg, client_id, respuesta["code"], verificador, recurso)
     tokens.guardar()
     return tokens
 
 
-def canjear(cfg: Config, meta: dict, client_id: str, codigo: str, verificador: str) -> Tokens:
-    endpoint = meta.get("token_endpoint") or f"{cfg.erp_url}/api/oauth/token"
-    r = httpx.post(endpoint, data={
+def canjear(cfg: Config, client_id: str, codigo: str, verificador: str, recurso: str) -> Tokens:
+    r = httpx.post(f"{cfg.erp_url}/api/oauth/token", data={
         "grant_type": "authorization_code",
         "code": codigo,
         "redirect_uri": REDIRECT_URI,
         "client_id": client_id,
         "code_verifier": verificador,
-        "resource": cfg.recurso,
+        "resource": recurso,
     }, timeout=20)
     if r.status_code != 200:
         raise ErrorAuth(f"El canje del código falló con HTTP {r.status_code}: {r.text[:200]}")
@@ -182,13 +204,11 @@ def refrescar(cfg: Config) -> Tokens:
     tokens = Tokens.leer()
     if not tokens or not tokens.refresh_token:
         raise ErrorAuth("No hay refresh token guardado: corré `obsagente auth`")
-    meta = metadata(cfg)
-    endpoint = meta.get("token_endpoint") or f"{cfg.erp_url}/api/oauth/token"
-    r = httpx.post(endpoint, data={
+    r = httpx.post(f"{cfg.erp_url}/api/oauth/token", data={
         "grant_type": "refresh_token",
         "refresh_token": tokens.refresh_token,
         "client_id": tokens.client_id,
-        "resource": cfg.recurso,
+        "resource": recurso_declarado(cfg),
     }, timeout=20)
     if r.status_code != 200:
         raise ErrorAuth(f"No se pudo refrescar el token (HTTP {r.status_code}): corré `obsagente auth`")
