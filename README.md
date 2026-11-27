@@ -156,6 +156,28 @@ revalidado en cada llamada, aislamiento por organización, límite por conexión
 argumentos) y las reglas del harness (solo lectura por defecto, secretos fuera del repositorio,
 mediciones sin datos personales).
 
+## Si algo no sale
+
+**"No hay token guardado" o la autorización se rechaza.** El ERP declara su recurso con
+`MCP_PUBLIC_URL`, que puede apuntar a otro puerto o a un túnel y no a la dirección por la que se lo
+alcanza (en desarrollo acá: declara `localhost:9001` y escucha en `9000`). El harness ya lo
+contempla: el `resource` lo toma de la metadata del recurso protegido y las direcciones a las que se
+conecta salen del `.env`. Lo que no puede adivinar es `ERP_URL`: tiene que ser donde el backend
+responde de verdad.
+
+**Muchas llamadas vuelven "Demasiadas llamadas seguidas".** El agente limita cada conexión a 60 por
+minuto. Una corrida de 36 escenarios × 5 repeticiones son 180 llamadas: hay que pasar
+`--pausa 1.1`, o la medición de latencia queda contaminada por el límite. Medir por encima de ese
+techo es trabajo de `obsagente carga`, que lo reporta aparte.
+
+**La corrida no calcula precisión contra el ERP.** Faltan `ERP_EMAIL` y `ERP_PASSWORD` en el `.env`:
+sin ellos no hay verdad de referencia (se mide igual todo lo demás) ni se puede descargar la
+bitácora con `obsagente bitacora`. El muestreo de recursos sí funciona sin credenciales, porque
+`/actuator` responde a la propia máquina.
+
+**La consola corta un informe a la mitad.** La salida se fuerza a UTF-8, y las métricas se guardan
+en `datos/metricas/` antes de imprimirse: el archivo está aunque la terminal falle.
+
 ## Informe
 
 El esqueleto está en [informe/informe-tecnico.md](informe/informe-tecnico.md), con las secciones de

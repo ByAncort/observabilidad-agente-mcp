@@ -70,12 +70,12 @@ def ejecutar(cfg: Config, token: str, escalones: list[int], segundos: int = 20,
     corrida = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     destino = cfg.dir_datos("carga") / f"{corrida}.jsonl"
 
+    # Igual que en la corrida de escenarios: muestrear recursos no necesita sesión del ERP.
     erp = None
     recolector = None
-    if recursos and cfg.erp_email and cfg.erp_password:
+    if recursos:
         erp = ClienteErp(cfg.erp_url, cfg.observability_token)
         try:
-            erp.entrar(cfg.erp_email, cfg.erp_password)
             recolector = Recolector(erp, cfg.dir_datos("recursos") / f"carga-{corrida}.jsonl", intervalo=1.0)
             recolector.__enter__()
         except ErrorErp as e:

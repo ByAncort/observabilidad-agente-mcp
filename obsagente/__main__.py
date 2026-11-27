@@ -121,7 +121,15 @@ def _archivos(cfg: Config, args) -> tuple[Path, Path | None, list[dict]]:
     recursos = cfg.datos / "recursos" / f"{corrida.stem}.jsonl"
     servidor = analisis_logs.leer_jsonl(cfg.datos / "bitacora" / f"{corrida.stem}.jsonl")
     if not servidor and cfg.telemetria_archivo:
-        servidor = analisis_logs.leer_jsonl(Path(cfg.telemetria_archivo))
+        # El archivo del backend es acumulativo: se recorta a la ventana de esta corrida para no
+        # mezclarla con las anteriores ni con lo que dejaron las pruebas.
+        todas = analisis_logs.leer_jsonl(Path(cfg.telemetria_archivo))
+        meta_archivo = corrida.with_suffix(".meta.json")
+        if meta_archivo.exists():
+            meta = json.loads(meta_archivo.read_text(encoding="utf-8"))
+            servidor = analisis_logs.en_ventana(todas, meta.get("inicio"), meta.get("fin"))
+        else:
+            servidor = todas
     return corrida, recursos if recursos.exists() else None, servidor
 
 

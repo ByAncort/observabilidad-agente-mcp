@@ -132,3 +132,18 @@ def test_los_rechazos_que_el_escenario_pedia_no_se_cuentan_como_fallas():
     assert len(fallas) == 1
     assert fallas[0]["evidencia"]["veces"] == 1
     assert fallas[0]["evidencia"]["herramientas"] == ["dashboard_summary"]
+
+
+def test_la_telemetria_se_recorta_a_la_ventana_de_la_corrida():
+    """El archivo del backend es acumulativo: sin recorte se analizan corridas ajenas."""
+    from obsagente.analisis_logs import en_ventana
+    filas = [
+        {"ts": "2026-11-26T10:00:00Z", "trace_id": "vieja"},
+        {"ts": "2026-11-27T03:20:00Z", "trace_id": "dentro"},
+        {"ts": "2026-11-27T05:00:00Z", "trace_id": "posterior"},
+        {"trace_id": "sin_hora"},
+    ]
+    dentro = en_ventana(filas, "2026-11-27T03:00:00Z", "2026-11-27T04:00:00Z")
+    assert [f["trace_id"] for f in dentro] == ["dentro"]
+    # Sin ventana conocida no se descarta nada.
+    assert en_ventana(filas, None, None) == filas

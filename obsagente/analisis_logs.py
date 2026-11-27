@@ -18,6 +18,7 @@ import json
 import statistics
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,48 @@ def leer_jsonl(archivo: Path) -> list[dict]:
             # Una línea cortada (el archivo se estaba escribiendo) no invalida el resto.
             continue
     return filas
+
+
+def en_ventana(filas: list[dict], inicio: str | None, fin: str | None) -> list[dict]:
+    """
+    Recorta la telemetría a la ventana de una corrida.
+
+    El archivo que escribe el backend es acumulativo: trae las llamadas de hoy, las de ayer y las
+    que dejaron las pruebas. Analizar el archivo entero mezcla corridas y las conclusiones salen de
+    datos que no son los que se midieron.
+    """
+    desde, hasta = momento(inicio), momento(fin)
+    if desde is None or hasta is None:
+        return filas
+    recortadas = []
+    for f in filas:
+        cuando = momento(f.get("ts"))
+        if cuando is not None and desde <= cuando <= hasta:
+            recortadas.append(f)
+    return recortadas
+
+
+def momento(valor) -> datetime | None:
+    """
+    Una marca de tiempo ISO, venga de donde venga.
+
+    No alcanza con comparar textos: el backend escribe nanosegundos y termina en Z, y el harness
+    escribe microsegundos y termina en +00:00. Son el mismo instante con dos escrituras distintas, y
+    `fromisoformat` no acepta nueve decimales, así que se recortan a seis.
+    """
+    if not isinstance(valor, str) or not valor:
+        return None
+    texto = valor.strip().replace("Z", "+00:00")
+    punto = texto.find(".")
+    if punto != -1:
+        fin_fraccion = punto + 1
+        while fin_fraccion < len(texto) and texto[fin_fraccion].isdigit():
+            fin_fraccion += 1
+        texto = texto[:punto + 7] + texto[fin_fraccion:] if fin_fraccion - punto > 7 else texto
+    try:
+        return datetime.fromisoformat(texto)
+    except ValueError:
+        return None
 
 
 def telemetria_por_traza(filas: list[dict]) -> dict[str, dict]:

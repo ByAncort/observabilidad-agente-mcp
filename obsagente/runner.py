@@ -72,22 +72,26 @@ def ejecutar(cfg: Config, token: str, repeticiones: int = 3, familias: list[str]
                       mezclado=mezclar, nota=nota)
     destino = cfg.dir_datos("corridas") / f"{corrida.id}.jsonl"
 
-    erp = None
+    # Las métricas del proceso no necesitan sesión: /actuator responde a la propia máquina, o con
+    # el token de observabilidad. La sesión hace falta solo para la verdad de referencia, que sale
+    # de la API REST. Son dos cosas distintas y atarlas dejaba la corrida sin recursos por no tener
+    # una contraseña que ese muestreo nunca usó.
+    erp = ClienteErp(cfg.erp_url, cfg.observability_token)
+    con_sesion = False
     if cfg.erp_email and cfg.erp_password:
-        erp = ClienteErp(cfg.erp_url, cfg.observability_token)
         try:
             erp.entrar(cfg.erp_email, cfg.erp_password)
+            con_sesion = True
         except ErrorErp as e:
-            print(f"  aviso: sin sesión del ERP, no habrá verdad de referencia ni recursos: {e}")
-            erp = None
+            print(f"  aviso: sin sesión del ERP, no habrá verdad de referencia: {e}")
     else:
         print("  aviso: sin ERP_EMAIL/ERP_PASSWORD no se calcula la verdad de referencia")
 
-    esperados = _referencias(erp, escenarios)
+    esperados = _referencias(erp if con_sesion else None, escenarios)
     print(f"Corrida {corrida.id}: {len(escenarios)} escenarios x {repeticiones} repeticiones")
 
     recolector = None
-    if recursos and erp is not None:
+    if recursos:
         recolector = Recolector(erp, cfg.dir_datos("recursos") / f"{corrida.id}.jsonl")
 
     with ClienteMcp(cfg.mcp_url, token) as agente, destino.open("w", encoding="utf-8") as salida:
@@ -113,8 +117,9 @@ def ejecutar(cfg: Config, token: str, repeticiones: int = 3, familias: list[str]
                 recolector.parar()
                 if recolector.ultimo_error:
                     print(f"  aviso: el muestreo de recursos falló: {recolector.ultimo_error}")
-            if erp:
-                erp.cerrar()
+                else:
+                    print(f"  {recolector.muestras} muestras de recursos")
+            erp.cerrar()
 
     corrida.fin = datetime.now(timezone.utc).isoformat()
     (destino.with_suffix(".meta.json")).write_text(json.dumps(asdict(corrida), indent=2, ensure_ascii=False),
