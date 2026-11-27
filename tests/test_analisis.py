@@ -147,3 +147,27 @@ def test_la_telemetria_se_recorta_a_la_ventana_de_la_corrida():
     assert [f["trace_id"] for f in dentro] == ["dentro"]
     # Sin ventana conocida no se descarta nada.
     assert en_ventana(filas, None, None) == filas
+
+
+def test_una_llamada_rechazada_por_el_esquema_se_reporta_como_agujero_de_observabilidad():
+    """
+    El SDK valida la entrada antes del ejecutor: esas llamadas no dejan traza, ni bitácora, ni
+    métrica. Si el análisis las ignorara, el agujero no aparecería en ninguna parte.
+    """
+    cliente = [
+        {"trace_id": "t1", "herramienta": "sales_report", "latencia_ms": 120.0,
+         "escenario": "ok1", "estado_esperado": "ok"},
+        {"trace_id": None, "herramienta": "products_search", "latencia_ms": 8.0,
+         "escenario": "argumento_desconocido", "estado_esperado": "error"},
+        {"trace_id": None, "herramienta": "f29_proposal", "latencia_ms": 7.0,
+         "escenario": "mes_invalido", "estado_esperado": "error"},
+    ]
+    servidor = [del_servidor("t1", "sales_report", 100)]
+
+    hallazgos = brecha_cliente_servidor(cliente, telemetria_por_traza(servidor))
+    agujero = [h for h in hallazgos if "ningún rastro" in h.titulo]
+
+    assert len(agujero) == 1
+    assert agujero[0].evidencia["llamadas"] == 2
+    assert agujero[0].evidencia["de_un_total_de"] == 3
+    assert agujero[0].evidencia["herramientas"] == ["f29_proposal", "products_search"]

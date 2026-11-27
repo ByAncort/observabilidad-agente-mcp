@@ -62,7 +62,10 @@ escenarios:
     herramienta: products_search
     argumentos: {campo_que_no_existe: "x", size: 5}
     espera:
-      estado: ok
+      estado: error
     nota: >
-      Un argumento de más no es un error: el esquema no es estricto en propiedades adicionales y la
-      herramienta lo ignora. Se mide para dejar documentado el comportamiento real, no el supuesto.
+      Medido: el agente lo rechaza. El SDK valida la entrada contra el JSON Schema con
+      additionalProperties en false, así que un argumento inventado no llega al servicio. Lo
+      esperado acá era lo contrario y la medición lo corrigió: si el modelo alucina un parámetro,
+      se entera en el acto en vez de recibir un resultado que ignoró en silencio la mitad de lo que
+      pidió.

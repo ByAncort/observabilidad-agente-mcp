@@ -132,9 +132,15 @@ def brecha_cliente_servidor(corrida: list[dict], servidor: dict[str, dict]) -> l
     """Cuánto del tiempo que espera el cliente no se explica por el trabajo del servidor."""
     brechas: dict[str, list[float]] = defaultdict(list)
     sin_pareja = 0
+    sin_traza: list[dict] = []
     for fila in corrida:
         traza = fila.get("trace_id")
-        if not traza or fila.get("latencia_ms") is None:
+        if not traza:
+            # El servidor no le puso traza: la llamada no llegó al ejecutor, así que tampoco dejó
+            # bitácora ni métrica. Es un agujero de observabilidad, no una llamada más.
+            sin_traza.append(fila)
+            continue
+        if fila.get("latencia_ms") is None:
             continue
         del_servidor = servidor.get(traza)
         if not del_servidor or del_servidor.get("duration_ms") is None:
@@ -159,6 +165,20 @@ def brecha_cliente_servidor(corrida: list[dict], servidor: dict[str, dict]) -> l
             evidencia={"llamadas_sin_pareja": sin_pareja, "llamadas_cliente": len(corrida)},
             a_revisar="Observabilidad incompleta: o la telemetría no llegó a disco, o la ventana "
                       "descargada de la bitácora no cubre toda la corrida."))
+    if sin_traza:
+        herramientas = sorted({f.get("herramienta") for f in sin_traza})
+        hallazgos.append(Hallazgo(
+            titulo=f"{len(sin_traza)} de {len(corrida)} llamadas no dejaron ningún rastro en el "
+                   "servidor: ni traza, ni bitácora, ni métrica",
+            evidencia={"llamadas": len(sin_traza), "de_un_total_de": len(corrida),
+                       "fraccion": round(len(sin_traza) / len(corrida), 3),
+                       "herramientas": herramientas,
+                       "escenarios": sorted({f.get("escenario") for f in sin_traza})[:10]},
+            a_revisar="El SDK valida la entrada contra el JSON Schema antes de llamar a "
+                      "McpToolExecutor, que es donde nace la traza y donde se registra todo. Una "
+                      "llamada con argumentos mal formados se rechaza antes y queda invisible: el "
+                      "administrador no ve en la bitácora que un cliente le está mandando "
+                      "argumentos inválidos, y la tasa de error del panel no la cuenta."))
     return hallazgos
 
 
