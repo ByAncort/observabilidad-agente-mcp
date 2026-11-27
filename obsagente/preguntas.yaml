@@ -1,0 +1,32 @@
+# Preguntas en español y la herramienta que corresponde usar para contestarlas.
+#
+# Esto mide algo distinto del banco de escenarios: ahí se mide si la herramienta responde bien; acá,
+# si el modelo elige la herramienta correcta a partir de su nombre y su descripción. Una descripción
+# ambigua no se nota en ninguna prueba de la API y sí arruina la experiencia del usuario.
+#
+# Solo se usa con `obsagente agente`, que necesita ANTHROPIC_API_KEY y gasta tokens.
+preguntas:
+  - pregunta: ¿Cuántas facturas de venta tengo cargadas?
+    herramienta: sales_invoices_search
+  - pregunta: Mostrame las últimas 5 facturas emitidas.
+    herramienta: sales_invoices_search
+  - pregunta: ¿Qué productos están por debajo del stock mínimo?
+    herramienta: inventory_low_stock
+  - pregunta: ¿Cuánto vendí este año por cliente?
+    herramienta: sales_report
+  - pregunta: ¿Cómo viene el mes? Dame un resumen del negocio.
+    herramienta: dashboard_summary
+  - pregunta: ¿Cuánto me deben los clientes y desde cuándo?
+    herramienta: accounting_aging
+  - pregunta: ¿Cuánta plata voy a tener en caja las próximas semanas?
+    herramienta: cash_forecast
+  - pregunta: ¿A cuánto está la UF hoy?
+    herramienta: economic_indicators
+  - pregunta: Necesito el balance de comprobación al 31 de diciembre.
+    herramienta: accounting_trial_balance
+  - pregunta: ¿Qué bodegas tengo?
+    herramienta: warehouses_list
+  - pregunta: Buscame el cliente Embalajes.
+    herramienta: companies_search
+  - pregunta: Armame la propuesta del F29 de octubre de 2026.
+    herramienta: f29_proposal

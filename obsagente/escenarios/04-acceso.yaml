@@ -1,0 +1,48 @@
+# Control de acceso: lo que el agente tiene que negarse a hacer.
+#
+# Estos escenarios corren con un token de solo lectura (`erp.read`), que es como se conecta el
+# harness por defecto. Una denegación acá es un acierto, y medirla aparte de los errores es lo que
+# evita leer la tasa de error al revés: un agente que deniega bien se vería "peor" que uno que deja
+# escribir a cualquiera.
+escenarios:
+  - id: escritura_sin_scope_cotizacion
+    familia: acceso
+    herramienta: quotation_create_draft
+    argumentos:
+      cliente_id: 1
+      lineas: [{producto_id: 1, cantidad: 1}]
+    espera:
+      estado: denegado
+    nota: >
+      El ejecutor corta por scope antes de cargar el usuario y antes de abrir la transacción: la
+      llamada no llega a tocar la base. Eso también se ve en la latencia, que es mucho más baja.
+
+  - id: escritura_sin_scope_producto
+    familia: acceso
+    herramienta: product_create
+    argumentos: {name: "Producto de prueba", sku: "OBS-TEST-1", type: PRODUCT, unit_price: 1000}
+    espera:
+      estado: denegado
+
+  - id: escritura_sin_scope_cliente
+    familia: acceso
+    herramienta: company_create
+    argumentos: {nombre: "Cliente de prueba observabilidad"}
+    espera:
+      estado: denegado
+
+  - id: escritura_sin_scope_orden_compra
+    familia: acceso
+    herramienta: purchase_order_create_draft
+    argumentos:
+      proveedor_id: 1
+      lineas: [{producto_id: 1, cantidad: 1}]
+    espera:
+      estado: denegado
+
+  - id: escritura_sin_scope_notificaciones
+    familia: acceso
+    herramienta: notifications_mark_read
+    argumentos: {}
+    espera:
+      estado: denegado

@@ -1,0 +1,20 @@
+# Credenciales y tokens: nunca al repositorio.
+.env
+.secretos.json
+
+# Mediciones: se regeneran corriendo el harness, y una corrida real lleva referencias de registros
+# de la organización. Lo que sí se versiona es datos/demo/, que es sintético.
+datos/corridas/
+datos/metricas/
+datos/recursos/
+datos/bitacora/
+datos/carga/
+logs/
+
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/

@@ -1,0 +1,137 @@
+# Camino feliz, con variedad de filtros, rangos y módulos. Lo que un usuario pide todos los días.
+escenarios:
+  - id: facturas_pagina_chica
+    familia: normales
+    herramienta: sales_invoices_search
+    argumentos: {size: 5}
+    espera:
+      estado: ok
+      claves: [items, page, size, totalElements, totalPages]
+      observar: totalElements
+      reglas:
+        - {ruta: size, igual: 5}
+        - {ruta: items, longitud_maxima: 5}
+      # El total que ve el agente tiene que ser el mismo que ve la aplicación web.
+      referencia:
+        ruta: /api/facturas/page
+        params: {page: 0, size: 1}
+        campo_api: totalElements
+        campo_mcp: totalElements
+
+  - id: facturas_pagina_grande
+    familia: normales
+    herramienta: sales_invoices_search
+    argumentos: {size: 50}
+    espera:
+      estado: ok
+      claves: [items, totalElements]
+      observar: totalElements
+      reglas:
+        - {ruta: items, longitud_maxima: 50}
+    nota: El tope del esquema es 50; sirve para medir cuánto crece la respuesta con el tamaño.
+
+  - id: facturas_filtro_estado
+    familia: normales
+    herramienta: sales_invoices_search
+    argumentos: {estado: EMITIDA, size: 20}
+    espera:
+      estado: ok
+      claves: [items, totalElements]
+      observar: totalElements
+
+  - id: facturas_segunda_pagina
+    familia: normales
+    herramienta: sales_invoices_search
+    argumentos: {page: 1, size: 5}
+    espera:
+      estado: ok
+      claves: [items, page]
+      observar: page
+      reglas:
+        - {ruta: page, igual: 1}
+
+  - id: productos_pagina
+    familia: normales
+    herramienta: products_search
+    argumentos: {size: 10}
+    espera:
+      estado: ok
+      claves: [items, totalElements]
+      observar: totalElements
+      referencia:
+        ruta: /api/products/page
+        params: {page: 0, size: 1}
+        campo_api: totalElements
+        campo_mcp: totalElements
+
+  - id: clientes_pagina
+    familia: normales
+    herramienta: companies_search
+    argumentos: {size: 10}
+    espera:
+      estado: ok
+      claves: [items, totalElements]
+      observar: totalElements
+      referencia:
+        ruta: /api/companies/page
+        params: {page: 0, size: 1}
+        campo_api: totalElements
+        campo_mcp: totalElements
+
+  - id: reporte_ventas_por_cliente
+    familia: normales
+    herramienta: sales_report
+    argumentos: {agrupar_por: customer, desde: "2026-01-01", hasta: "2026-12-31"}
+    espera:
+      estado: ok
+
+  - id: reporte_ventas_por_producto
+    familia: normales
+    herramienta: sales_report
+    argumentos: {agrupar_por: product, desde: "2026-01-01", hasta: "2026-12-31"}
+    espera:
+      estado: ok
+
+  - id: resumen_negocio
+    familia: normales
+    herramienta: dashboard_summary
+    espera:
+      estado: ok
+    nota: Sin rango toma el mes en curso; es la consulta que más tablas cruza.
+
+  - id: balance_comprobacion
+    familia: normales
+    herramienta: accounting_trial_balance
+    argumentos: {al: "2026-12-31"}
+    espera:
+      estado: ok
+
+  - id: proyeccion_caja_semanal
+    familia: normales
+    herramienta: cash_forecast
+    argumentos: {granularidad: SEMANAL, periodos: 13}
+    espera:
+      estado: ok
+
+  - id: stock_bajo_minimo
+    familia: normales
+    herramienta: inventory_low_stock
+    espera:
+      estado: ok
+
+  - id: bodegas
+    familia: normales
+    herramienta: warehouses_list
+    espera:
+      estado: ok
+
+  - id: indicadores_economicos
+    familia: normales
+    herramienta: economic_indicators
+    volatil: true
+    espera:
+      estado: ok
+    nota: >
+      UF, UTM y dólar cambian todos los días y salen de un servicio externo: la respuesta no puede
+      compararse entre corridas de días distintos, y marcarlo volátil evita contar eso como
+      inconsistencia del agente.

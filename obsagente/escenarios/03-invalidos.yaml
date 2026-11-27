@@ -1,0 +1,68 @@
+# Lo que el agente tiene que rechazar. Acá un error es un acierto: lo que no se quiere es que un
+# argumento sin sentido termine en una respuesta inventada que el modelo le repita al usuario.
+escenarios:
+  - id: id_inexistente
+    familia: invalidos
+    herramienta: sales_invoice_get
+    argumentos: {invoice_id: 999999999}
+    espera:
+      estado: error
+    nota: Tiene que decir que no existe y sugerir buscarlo, no devolver una factura vacía.
+
+  - id: falta_argumento_obligatorio
+    familia: invalidos
+    herramienta: sales_invoice_get
+    argumentos: {}
+    espera:
+      estado: error
+    nota: El esquema JSON del SDK lo rechaza antes de llegar al servicio.
+
+  - id: enum_fuera_de_dominio
+    familia: invalidos
+    herramienta: sales_invoices_search
+    argumentos: {estado: NO_EXISTE_ESTE_ESTADO}
+    espera:
+      estado: error
+
+  - id: rango_al_reves
+    familia: invalidos
+    herramienta: sales_report
+    argumentos: {agrupar_por: customer, desde: "2026-12-31", hasta: "2026-01-01"}
+    espera:
+      estado: error
+    nota: La validación está en la herramienta ('desde' no puede ser posterior a 'hasta').
+
+  - id: fecha_con_formato_malo
+    familia: invalidos
+    herramienta: accounting_trial_balance
+    argumentos: {al: "31/12/2026"}
+    espera:
+      estado: error
+    nota: Formato chileno en vez de ISO. Es el error que más comete un modelo al armar argumentos.
+
+  - id: tamano_fuera_de_rango
+    familia: invalidos
+    herramienta: products_search
+    argumentos: {size: 5000}
+    espera:
+      estado: error
+    nota: >
+      El tope de página es 50. Que lo frene el esquema y no la base de datos es lo que impide que
+      una sola llamada se traiga el catálogo completo.
+
+  - id: mes_invalido
+    familia: invalidos
+    herramienta: f29_proposal
+    argumentos: {anio: 2026, mes: 13}
+    espera:
+      estado: error
+
+  - id: argumento_desconocido
+    familia: invalidos
+    herramienta: products_search
+    argumentos: {campo_que_no_existe: "x", size: 5}
+    espera:
+      estado: ok
+    nota: >
+      Un argumento de más no es un error: el esquema no es estricto en propiedades adicionales y la
+      herramienta lo ignora. Se mide para dejar documentado el comportamiento real, no el supuesto.

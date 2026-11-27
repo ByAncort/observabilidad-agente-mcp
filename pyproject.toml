@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "obsagente"
+version = "0.1.0"
+description = "Observabilidad y trazabilidad del agente de IA (servidor MCP) del ERP"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27,<1",
+    "PyYAML>=6,<7",
+    "pandas>=2.2,<3",
+    "streamlit>=1.38,<2",
+    "plotly>=5.24,<7",
+    "psutil>=6,<8",
+]
+
+[project.optional-dependencies]
+# Modo con modelo real: mide si el agente elige bien la herramienta, no solo si la herramienta
+# responde bien. Requiere ANTHROPIC_API_KEY y gasta tokens en cada corrida.
+llm = ["anthropic>=0.40,<1"]
+dev = ["pytest>=8,<9"]
+
+[project.scripts]
+obsagente = "obsagente.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["obsagente*"]
+
+[tool.setuptools.package-data]
+obsagente = ["escenarios/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

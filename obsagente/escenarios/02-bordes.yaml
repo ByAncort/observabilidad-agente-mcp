@@ -1,0 +1,94 @@
+# Los bordes: donde los datos dejan de parecerse al ejemplo de la demostración.
+escenarios:
+  - id: busqueda_sin_resultados
+    familia: bordes
+    herramienta: sales_invoices_search
+    argumentos: {query: "zzzz-no-existe-nada-asi-9999", size: 10}
+    espera:
+      estado: ok
+      claves: [items, totalElements]
+      observar: totalElements
+      reglas:
+        - {ruta: totalElements, igual: 0}
+        - {ruta: items, longitud_maxima: 0}
+    nota: Una lista vacía es una respuesta correcta, no un error. Es el caso que más se confunde.
+
+  - id: busqueda_con_acentos_y_ene
+    familia: bordes
+    herramienta: companies_search
+    argumentos: {query: "Compañía Ñuñoa Logística", size: 10}
+    espera:
+      estado: ok
+      claves: [items, totalElements]
+      observar: totalElements
+    nota: >
+      El texto viaja por JSON-RPC, se usa en una consulta y vuelve: un problema de codificación
+      aparecería acá y no en las pruebas en inglés.
+
+  - id: busqueda_con_comillas
+    familia: bordes
+    herramienta: products_search
+    argumentos: {query: "tornillo \"especial\" 3/8", size: 5}
+    espera:
+      estado: ok
+      claves: [items]
+      observar: totalElements
+
+  - id: rango_de_un_dia
+    familia: bordes
+    herramienta: sales_report
+    argumentos: {agrupar_por: customer, desde: "2026-11-26", hasta: "2026-11-26"}
+    espera:
+      estado: ok
+    nota: "Mismo día en desde y hasta: el límite válido más chico."
+
+  - id: pagina_muy_alta
+    familia: bordes
+    herramienta: sales_invoices_search
+    argumentos: {page: 500, size: 10}
+    espera:
+      estado: ok
+      claves: [items, page]
+      observar: page
+      reglas:
+        - {ruta: items, longitud_maxima: 0}
+    nota: Pedir una página que no existe devuelve vacío, no un error.
+
+  - id: tamano_minimo
+    familia: bordes
+    herramienta: products_search
+    argumentos: {size: 1}
+    espera:
+      estado: ok
+      claves: [items, size]
+      observar: totalElements
+      reglas:
+        - {ruta: size, igual: 1}
+        - {ruta: items, longitud_maxima: 1}
+
+  - id: productos_inactivos_incluidos
+    familia: bordes
+    herramienta: products_search
+    argumentos: {include_inactive: true, size: 50}
+    espera:
+      estado: ok
+      claves: [items, totalElements]
+      observar: totalElements
+    nota: >
+      El total con inactivos tiene que ser mayor o igual al total sin inactivos. La comparación entre
+      los dos escenarios la hace el análisis, no la regla.
+
+  - id: proyeccion_caja_un_periodo
+    familia: bordes
+    herramienta: cash_forecast
+    argumentos: {granularidad: MENSUAL, periodos: 1}
+    espera:
+      estado: ok
+
+  - id: f29_mes_sin_movimiento
+    familia: bordes
+    herramienta: f29_proposal
+    argumentos: {anio: 2020, mes: 1}
+    espera:
+      estado: ok
+    nota: "Un período anterior a los datos de la organización: tiene que responder en cero, no fallar."
